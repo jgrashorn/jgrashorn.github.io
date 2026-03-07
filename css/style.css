@@ -50,6 +50,12 @@ body {
   width: auto;
 }
 
+.fa-transportmaps {
+  content: url("/img/capy_density.png");
+  height: 1em;
+  width: auto;
+}
+
 .fa-hsu {
   content: url("/img/hsu.svg");
   height: 1em;
