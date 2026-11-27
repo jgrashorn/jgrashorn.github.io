@@ -1,43 +1,37 @@
 <title>Probability Distribution Explorer</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<!-- Site stylesheet: sets background, font and the shared color variables -->
+<link rel="stylesheet" href="css/style.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+Pro:wght@400;600&display=swap">
 <style>
-/* Layout: lab-instrument feel — distribution selector strip, one wide plotting surface with a control rack beside it, readouts underneath */
+/* Layout: distribution selector strip, one wide plotting surface with a control rack beside it, readouts underneath.
+   Colors come from css/style.css (Material dark theme); the fallbacks after each comma are used only if it is missing. */
 :root {
-  --bg: #f5f7f8;
-  --panel: #ffffff;
-  --fg: #16202a;
-  --muted: #5b6875;
-  --line: #d9e0e5;
-  --grid: #e8edf0;
-  --curve: #1f6f8b;
-  --fill: rgba(31,111,139,.16);
-  --area: rgba(214,137,16,.32);
-  --area-edge: #b8740c;
-  --ghost: #9aa7b2;
-  --approx: #7a4fa3;
-  --hist: rgba(22,32,42,.16);
-  --focus: #1f6f8b;
-  --font-display: "Fraunces", Georgia, serif;
-  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f1519; --panel: #161e24; --fg: #e4eaee; --muted: #93a1ad; --line: #27323b; --grid: #1e282f;
-    --curve: #5cc2e0; --fill: rgba(92,194,224,.16); --area: rgba(240,168,60,.30); --area-edge: #f0a83c;
-    --ghost: #5f6c77; --approx: #b993e6; --hist: rgba(228,234,238,.14); --focus: #5cc2e0; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0f1519; --panel: #161e24; --fg: #e4eaee; --muted: #93a1ad; --line: #27323b; --grid: #1e282f;
-  --curve: #5cc2e0; --fill: rgba(92,194,224,.16); --area: rgba(240,168,60,.30); --area-edge: #f0a83c;
-  --ghost: #5f6c77; --approx: #b993e6; --hist: rgba(228,234,238,.14); --focus: #5cc2e0; color-scheme: dark;
+  color-scheme: dark;
+  --bg: var(--background, #121212);
+  --panel: var(--elevation-02dp, #ffffff12);
+  --line: var(--elevation-24dp, #ffffff29);
+  --grid: var(--elevation-02dp, #ffffff12);
+  --fg: rgba(255,255,255,.87);            /* Material high-emphasis text */
+  --muted: rgba(255,255,255,.60);         /* Material medium-emphasis text */
+  --accent: var(--institute-accent-2, #2056ae);
+  --curve: #6f9be3;                       /* lighter tint of --institute-accent-2, readable as a thin line on #121212 */
+  --fill: rgba(32,86,174,.30);            /* --institute-accent-2 at 30% */
+  --area: rgba(244,152,23,.30);           /* --irtg-orange at 30% */
+  --area-edge: var(--irtg-orange, #f49817);
+  --approx: #e2649f;                      /* lighter tint of --institute-accent-1 */
+  --ghost: rgba(255,255,255,.38);         /* Material disabled emphasis */
+  --hist: rgba(255,255,255,.16);
+  --tip-bg: #383838;
+  --focus: var(--irtg-orange, #f49817);
+  --font-body: "Source Sans Pro", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: var(--font-body);
 }
 * { box-sizing: border-box; }
 body {
-  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  background-color: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 28px 40px;
 }
@@ -45,13 +39,13 @@ body {
 header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
 h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.6rem, 3.2vw, 2.2rem); margin: 0; text-wrap: balance; letter-spacing: -.01em; }
 .formula { font-family: var(--font-mono); font-size: .9rem; color: var(--muted); min-width: 0; }
-.formula b { color: var(--fg); font-weight: 500; }
+.formula b { color: var(--fg); font-weight: 600; }
 .picker { display: flex; flex-wrap: wrap; gap: 10px 28px; }
 .pgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .pgroup .label { margin-right: 4px; }
 .chip { font: inherit; font-size: .88rem; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 999px; padding: 5px 13px; cursor: pointer; }
 .chip:hover { border-color: var(--curve); }
-.chip[aria-pressed="true"] { background: var(--curve); border-color: var(--curve); color: var(--panel); font-weight: 500; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
 @media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
 .plot { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 8px; }
@@ -62,31 +56,31 @@ h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.6rem
 .legend i.dot { width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; }
 .legend i.bar { width: 10px; height: 12px; border: 0; background: currentColor; }
 canvas { display: block; width: 100%; height: clamp(300px, 52vh, 520px); touch-action: none; cursor: crosshair; }
-.tip { position: absolute; pointer-events: none; font-family: var(--font-mono); font-size: 12px; background: var(--fg); color: var(--bg);
+.tip { position: absolute; pointer-events: none; font-family: var(--font-mono); font-size: 12px; background: var(--tip-bg); color: var(--fg); font-variant-numeric: tabular-nums;
   padding: 6px 8px; border-radius: 6px; white-space: nowrap; line-height: 1.45; z-index: 2; }
 .rack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .label { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
 .ctl { display: flex; flex-direction: column; gap: 4px; }
 .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.ctl-head label { font-weight: 500; }
+.ctl-head label { font-weight: 600; }
 .ctl-head label i { font-family: var(--font-display); font-style: italic; font-size: 1.15em; }
 .num { font-family: var(--font-mono); font-size: .92rem; width: 5.4em; text-align: right; background: transparent; color: var(--fg);
   border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
-input[type=range] { width: 100%; accent-color: var(--curve); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
 .hint { font-size: .82rem; color: var(--muted); margin: 0; }
 .checks { display: flex; flex-direction: column; gap: 6px; }
 .checks label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-.checks input { accent-color: var(--curve); }
+.checks input { accent-color: var(--accent); }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; }
 button { font: inherit; font-size: .88rem; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--curve); }
 button:disabled { opacity: .45; cursor: not-allowed; }
-button.primary { background: var(--curve); border-color: var(--curve); color: var(--panel); font-weight: 500; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .ro { background: var(--panel); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ro .v { font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ro .v { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ro .v.area { color: var(--area-edge); }
 .ro .k { font-size: .78rem; color: var(--muted); }
 .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
@@ -569,7 +563,7 @@ button.primary { background: var(--curve); border-color: var(--curve); color: va
     const c = { fg: css('--fg'), muted: css('--muted'), grid: css('--grid'), line: css('--line'), curve: css('--curve'), fill: css('--fill'),
       area: css('--area'), edge: css('--area-edge'), ghost: css('--ghost'), approx: css('--approx'), hist: css('--hist') };
     ctx.clearRect(0, 0, W, H);
-    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.font = '12px "Source Sans Pro", system-ui, sans-serif';
 
     // grid + axes
     const ys = niceStep(yMax, 5);
@@ -628,7 +622,7 @@ button.primary { background: var(--curve); border-color: var(--curve); color: va
     const m = d.mean(p), s = sdOf();
     if ($('showBands').checked && isFinite(m) && isFinite(s)) {
       ctx.strokeStyle = c.muted; ctx.fillStyle = c.muted; ctx.lineWidth = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = '12px "Source Sans Pro", system-ui, sans-serif';
       for (let k = -3; k <= 3; k++) {
         const x = m + k * s; if (x < X0 || x > X1) continue;
         let top = disc ? pad.t + 16 : sy(Math.min(yMax * 0.94, cap(d.pdf(x, p))));
@@ -652,13 +646,13 @@ button.primary { background: var(--curve); border-color: var(--curve); color: va
     ctx.restore();
 
     // y-axis title
-    ctx.save(); ctx.fillStyle = c.muted; ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.save(); ctx.fillStyle = c.muted; ctx.font = '12px "Source Sans Pro", system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText(disc ? 'P(X = k)' : 'density f(x)', pad.l + 6, 2);
     if (showCdf) { ctx.textAlign = 'right'; ctx.fillStyle = c.edge; ctx.fillText('F(x)', W - 4, 2); }
     ctx.restore();
 
     // legend
-    const L = [`<span style="color:${c.curve}"><i class="${disc ? 'bar' : ''}"></i><b style="color:var(--fg);font-weight:500">${d.label(p)}</b></span>`];
+    const L = [`<span style="color:${c.curve}"><i class="${disc ? 'bar' : ''}"></i><b style="color:var(--fg);font-weight:600">${d.label(p)}</b></span>`];
     if ($('showRef').checked) L.push(`<span style="color:${c.ghost}"><i class="${disc ? 'dot' : 'dash'}"></i><span style="color:var(--fg)">${d.label(ref)}</span></span>`);
     if (ap) L.push(`<span style="color:${c.approx}"><i class="dash"></i><span style="color:var(--fg)">N(${fp(ap[0])}, ${fp(ap[1])}²)</span></span>`);
     else if ($('showApprox').checked && !d.noApprox) L.push(`<span style="color:var(--muted)">No normal overlay: σ is not finite</span>`);
