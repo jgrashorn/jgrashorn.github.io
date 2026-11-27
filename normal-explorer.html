@@ -1,0 +1,714 @@
+<title>Probability Distribution Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+<style>
+/* Layout: lab-instrument feel — distribution selector strip, one wide plotting surface with a control rack beside it, readouts underneath */
+:root {
+  --bg: #f5f7f8;
+  --panel: #ffffff;
+  --fg: #16202a;
+  --muted: #5b6875;
+  --line: #d9e0e5;
+  --grid: #e8edf0;
+  --curve: #1f6f8b;
+  --fill: rgba(31,111,139,.16);
+  --area: rgba(214,137,16,.32);
+  --area-edge: #b8740c;
+  --ghost: #9aa7b2;
+  --approx: #7a4fa3;
+  --hist: rgba(22,32,42,.16);
+  --focus: #1f6f8b;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1519; --panel: #161e24; --fg: #e4eaee; --muted: #93a1ad; --line: #27323b; --grid: #1e282f;
+    --curve: #5cc2e0; --fill: rgba(92,194,224,.16); --area: rgba(240,168,60,.30); --area-edge: #f0a83c;
+    --ghost: #5f6c77; --approx: #b993e6; --hist: rgba(228,234,238,.14); --focus: #5cc2e0; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1519; --panel: #161e24; --fg: #e4eaee; --muted: #93a1ad; --line: #27323b; --grid: #1e282f;
+  --curve: #5cc2e0; --fill: rgba(92,194,224,.16); --area: rgba(240,168,60,.30); --area-edge: #f0a83c;
+  --ghost: #5f6c77; --approx: #b993e6; --hist: rgba(228,234,238,.14); --focus: #5cc2e0; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 40px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.6rem, 3.2vw, 2.2rem); margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.formula { font-family: var(--font-mono); font-size: .9rem; color: var(--muted); min-width: 0; }
+.formula b { color: var(--fg); font-weight: 500; }
+.picker { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.pgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.pgroup .label { margin-right: 4px; }
+.chip { font: inherit; font-size: .88rem; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 999px; padding: 5px 13px; cursor: pointer; }
+.chip:hover { border-color: var(--curve); }
+.chip[aria-pressed="true"] { background: var(--curve); border-color: var(--curve); color: var(--panel); font-weight: 500; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.plot { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: .82rem; padding: 2px 4px; min-height: 1.4em; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { display: inline-block; width: 18px; border-top: 2.5px solid currentColor; }
+.legend i.dash { border-top-style: dashed; }
+.legend i.dot { width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; }
+.legend i.bar { width: 10px; height: 12px; border: 0; background: currentColor; }
+canvas { display: block; width: 100%; height: clamp(300px, 52vh, 520px); touch-action: none; cursor: crosshair; }
+.tip { position: absolute; pointer-events: none; font-family: var(--font-mono); font-size: 12px; background: var(--fg); color: var(--bg);
+  padding: 6px 8px; border-radius: 6px; white-space: nowrap; line-height: 1.45; z-index: 2; }
+.rack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.label { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.ctl { display: flex; flex-direction: column; gap: 4px; }
+.ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ctl-head label { font-weight: 500; }
+.ctl-head label i { font-family: var(--font-display); font-style: italic; font-size: 1.15em; }
+.num { font-family: var(--font-mono); font-size: .92rem; width: 5.4em; text-align: right; background: transparent; color: var(--fg);
+  border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--curve); }
+.hint { font-size: .82rem; color: var(--muted); margin: 0; }
+.checks { display: flex; flex-direction: column; gap: 6px; }
+.checks label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.checks input { accent-color: var(--curve); }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; font-size: .88rem; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--curve); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--curve); border-color: var(--curve); color: var(--panel); font-weight: 500; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.ro { background: var(--panel); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ro .v { font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ro .v.area { color: var(--area-edge); }
+.ro .k { font-size: .78rem; color: var(--muted); }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.notes p { margin: 0; color: var(--muted); max-width: 62ch; font-size: .92rem; }
+.notes strong { color: var(--fg); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1 id="h1">Normal distribution</h1>
+    <div class="formula" id="formula"></div>
+  </header>
+
+  <nav class="picker" id="picker" aria-label="Choose a distribution">
+    <div class="pgroup" id="pgCont"><span class="label">Continuous</span></div>
+    <div class="pgroup" id="pgDisc"><span class="label">Discrete</span></div>
+  </nav>
+
+  <div class="main">
+    <div class="plot">
+      <div class="legend" id="legend"></div>
+      <canvas id="cv" aria-label="Plot of the selected distribution"></canvas>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+
+    <div class="rack">
+      <div class="group">
+        <span class="label">Parameters</span>
+        <div id="params" style="display:flex;flex-direction:column;gap:12px"></div>
+      </div>
+
+      <div class="group">
+        <span class="label">Probability of an interval</span>
+        <div class="ctl">
+          <div class="ctl-head"><label for="x1">From <i>x₁</i></label><input class="num" id="x1N" type="number" aria-label="Lower interval bound"></div>
+          <input id="x1" type="range">
+        </div>
+        <div class="ctl">
+          <div class="ctl-head"><label for="x2">To <i>x₂</i></label><input class="num" id="x2N" type="number" aria-label="Upper interval bound"></div>
+          <input id="x2" type="range">
+        </div>
+        <div class="btns">
+          <button id="b1" type="button">mean ± 1σ</button>
+          <button id="b2" type="button">± 2σ</button>
+          <button id="b3" type="button">± 3σ</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="label">Display</span>
+        <div class="checks">
+          <label><input type="checkbox" id="showRef" checked> <span id="refLbl">Reference curve</span></label>
+          <label id="approxRow"><input type="checkbox" id="showApprox"> <span id="approxLbl">Normal with the same mean and σ</span></label>
+          <label><input type="checkbox" id="showBands" checked> Mean and ±1, 2, 3σ markers</label>
+          <label><input type="checkbox" id="showCdf"> Cumulative F(x), right axis</label>
+          <label><input type="checkbox" id="holdY" checked> Keep y-axis while adjusting</label>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="label">Random samples</span>
+        <div class="btns">
+          <button class="primary" id="s100" type="button">Draw 100</button>
+          <button class="primary" id="s1000" type="button">Draw 1,000</button>
+          <button class="primary" id="s10000" type="button">Draw 10,000</button>
+          <button id="sClear" type="button">Clear</button>
+        </div>
+        <p class="hint" id="sInfo"></p>
+      </div>
+      <button id="reset" type="button">Reset parameters</button>
+    </div>
+  </div>
+
+  <div class="readouts">
+    <div class="ro"><span class="v area" id="rP">–</span><span class="k" id="rPk">P(x₁ &lt; X &lt; x₂)</span></div>
+    <div class="ro"><span class="v" id="rMean">–</span><span class="k">Mean E[X]</span></div>
+    <div class="ro"><span class="v" id="rVar">–</span><span class="k">Variance</span></div>
+    <div class="ro"><span class="v" id="rSd">–</span><span class="k">Standard deviation σ</span></div>
+    <div class="ro"><span class="v" id="rS">–</span><span class="k">Sample mean · sample σ</span></div>
+  </div>
+
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d'), tip = $('tip');
+  const SQ2PI = Math.sqrt(2 * Math.PI);
+
+  // ---------- special functions ----------
+  function erf(x) {
+    const s = Math.sign(x); x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x));
+  }
+  const LC = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+    12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  function lgamma(z) {
+    if (z < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * z))) - lgamma(1 - z);
+    z -= 1; let x = LC[0]; for (let i = 1; i < 9; i++) x += LC[i] / (z + i);
+    const t = z + 7.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+  }
+  const TINY = 1e-300;
+  function gammaP(a, x) { // regularized lower incomplete gamma
+    if (x <= 0) return 0;
+    const lpre = -x + a * Math.log(x) - lgamma(a);
+    if (x < a + 1) {
+      let ap = a, sum = 1 / a, del = sum;
+      for (let n = 0; n < 500; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; }
+      return Math.min(1, sum * Math.exp(lpre));
+    }
+    let b = x + 1 - a, c = 1 / TINY, d = 1 / b, h = d;
+    for (let i = 1; i < 500; i++) {
+      const an = -i * (i - a); b += 2;
+      d = an * d + b; if (Math.abs(d) < TINY) d = TINY;
+      c = b + an / c; if (Math.abs(c) < TINY) c = TINY;
+      d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break;
+    }
+    return Math.max(0, 1 - Math.exp(lpre) * h);
+  }
+  function betacf(x, a, b) {
+    const qab = a + b, qap = a + 1, qam = a - 1;
+    let c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < TINY) d = TINY; d = 1 / d; let h = d;
+    for (let m = 1; m <= 300; m++) {
+      const m2 = 2 * m;
+      let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+      d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY; c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY; d = 1 / d; h *= d * c;
+      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+      d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY; c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY; d = 1 / d;
+      const del = d * c; h *= del; if (Math.abs(del - 1) < 3e-15) break;
+    }
+    return h;
+  }
+  function betaI(x, a, b) { // regularized incomplete beta
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+    return x < (a + 1) / (a + b + 2) ? bt * betacf(x, a, b) / a : 1 - bt * betacf(1 - x, b, a) / b;
+  }
+  const lbeta = (a, b) => lgamma(a) + lgamma(b) - lgamma(a + b);
+
+  // ---------- samplers ----------
+  const U = () => { let u = 0; while (!u) u = Math.random(); return u; };
+  const randn = () => Math.sqrt(-2 * Math.log(U())) * Math.cos(2 * Math.PI * Math.random());
+  function rgamma(k) {
+    if (k < 1) return rgamma(k + 1) * Math.pow(U(), 1 / k);
+    const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);
+    for (;;) {
+      let x, v; do { x = randn(); v = 1 + c * x; } while (v <= 0);
+      v = v * v * v; const u = U();
+      if (u < 1 - 0.0331 * x ** 4 || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+    }
+  }
+
+  // ---------- normal helpers ----------
+  const npdf = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * SQ2PI);
+  const ncdf = (x, m, s) => 0.5 * (1 + erf((x - m) / (s * Math.SQRT2)));
+  const gpdf = (x, k, th) => {
+    if (x < 0) return 0;
+    if (x === 0) return k < 1 ? Infinity : k === 1 ? 1 / th : 0;
+    return Math.exp((k - 1) * Math.log(x) - x / th - lgamma(k) - k * Math.log(th));
+  };
+  const fp = v => String(+(+v).toFixed(2)).replace('-', '−');
+
+  // ---------- distributions ----------
+  const D = [
+    { id: 'normal', name: 'Normal', kind: 'cont', view: [-10, 10],
+      params: [{ k: 'mu', sym: 'μ', label: 'Mean', min: -6, max: 6, step: 0.05, def: 0 },
+               { k: 'sd', sym: 'σ', label: 'Std. deviation', min: 0.3, max: 4, step: 0.01, def: 1 }],
+      label: p => `N(${fp(p.mu)}, ${fp(p.sd)}²)`,
+      pdf: (x, p) => npdf(x, p.mu, p.sd), cdf: (x, p) => ncdf(x, p.mu, p.sd),
+      sample: p => p.mu + p.sd * randn(), mean: p => p.mu, variance: p => p.sd ** 2, noApprox: true,
+      formula: 'f(x) = <b>1 / (σ√2π)</b> · e<sup>−(x−μ)² / 2σ²</sup>',
+      notes: [['μ is location.', 'It is the mean, the median and the mode at once. Changing it moves the curve without changing its shape.'],
+              ['σ is spread.', 'About 68% of values land within 1σ of μ, 95% within 2σ and 99.7% within 3σ, whatever μ and σ are. Try the ±σ buttons.'],
+              ['Why it is everywhere.', 'Sums of many small independent effects tend toward a normal shape (the central limit theorem). Several other distributions here approach it too.']] },
+
+    { id: 'student-t', name: "Student's t", kind: 'cont', view: [-6, 6],
+      params: [{ k: 'nu', sym: 'ν', label: 'Degrees of freedom', min: 0.5, max: 30, step: 0.5, def: 3 }],
+      label: p => `t(${fp(p.nu)})`,
+      pdf: (x, p) => Math.exp(lgamma((p.nu + 1) / 2) - lgamma(p.nu / 2)) / Math.sqrt(p.nu * Math.PI) * Math.pow(1 + x * x / p.nu, -(p.nu + 1) / 2),
+      cdf: (x, p) => { const ib = betaI(p.nu / (p.nu + x * x), p.nu / 2, 0.5); return x > 0 ? 1 - 0.5 * ib : 0.5 * ib; },
+      sample: p => randn() / Math.sqrt(2 * rgamma(p.nu / 2) / p.nu),
+      mean: p => p.nu > 1 ? 0 : NaN, variance: p => p.nu > 2 ? p.nu / (p.nu - 2) : p.nu > 1 ? Infinity : NaN,
+      approx: () => [0, 1], approxLabel: 'Standard normal N(0, 1)',
+      formula: 'f(x) ∝ <b>(1 + x²/ν)</b><sup>−(ν+1)/2</sup>',
+      notes: [['ν controls the tails.', 'Small ν means heavy tails: extreme values are far more likely than under a normal curve. Turn on the N(0, 1) overlay to compare.'],
+              ['Large ν looks normal.', 'By ν ≈ 30 the two curves nearly overlap. At ν = 1 it is the Cauchy distribution, which has no mean. Draw samples and watch the sample mean jump around.'],
+              ['Where it is used.', 'Confidence intervals and t-tests for means estimated from small samples, where σ itself has to be estimated.']] },
+
+    { id: 'uniform', name: 'Uniform', kind: 'cont', view: [-6, 6],
+      params: [{ k: 'lo', sym: 'a', label: 'Lower bound', min: -5, max: 5, step: 0.05, def: -2 },
+               { k: 'hi', sym: 'b', label: 'Upper bound', min: -5, max: 5, step: 0.05, def: 2 }],
+      constrain: (p, k) => { if (p.hi - p.lo < 0.1) { if (k === 'lo') p.hi = Math.min(5, p.lo + 0.1); if (p.hi - p.lo < 0.1) p.lo = p.hi - 0.1; } },
+      label: p => `U(${fp(p.lo)}, ${fp(p.hi)})`,
+      pdf: (x, p) => x >= p.lo && x <= p.hi ? 1 / (p.hi - p.lo) : 0,
+      cdf: (x, p) => Math.min(1, Math.max(0, (x - p.lo) / (p.hi - p.lo))),
+      sample: p => p.lo + (p.hi - p.lo) * Math.random(), mean: p => (p.lo + p.hi) / 2, variance: p => (p.hi - p.lo) ** 2 / 12,
+      formula: 'f(x) = <b>1 / (b − a)</b> for a ≤ x ≤ b',
+      notes: [['Flat density.', 'Every value between a and b is equally likely, so the curve is a rectangle of height 1/(b − a).'],
+              ['Width versus height.', 'Making the range wider makes the rectangle lower. The area always stays 1.'],
+              ['Easy probabilities.', 'The chance of landing in an interval is its length divided by b − a. Notice that ±2σ already covers the whole range.']] },
+
+    { id: 'exponential', name: 'Exponential', kind: 'cont', view: [0, 10], yCap: 5.6,
+      params: [{ k: 'lam', sym: 'λ', label: 'Rate', min: 0.1, max: 5, step: 0.05, def: 1 }],
+      label: p => `Exp(${fp(p.lam)})`,
+      pdf: (x, p) => x < 0 ? 0 : p.lam * Math.exp(-p.lam * x), cdf: (x, p) => x < 0 ? 0 : 1 - Math.exp(-p.lam * x),
+      sample: p => -Math.log(U()) / p.lam, mean: p => 1 / p.lam, variance: p => 1 / p.lam ** 2,
+      formula: 'f(x) = <b>λ</b> e<sup>−λx</sup>, x ≥ 0',
+      notes: [['λ is a rate.', 'It is the average number of events per unit of time. The average wait for the next one is 1/λ.'],
+              ['Memoryless.', 'Having already waited some time does not change how much longer you should expect to wait.'],
+              ['Where it is used.', 'Time between independent random events: arrivals in a queue, radioactive decay, failures of parts that do not wear out.']] },
+
+    { id: 'gamma', name: 'Gamma', kind: 'cont', view: [0, 40], yCap: 3,
+      params: [{ k: 'k', sym: 'k', label: 'Shape', min: 0.5, max: 15, step: 0.1, def: 2 },
+               { k: 'th', sym: 'θ', label: 'Scale', min: 0.2, max: 4, step: 0.05, def: 2 }],
+      label: p => `Gamma(${fp(p.k)}, ${fp(p.th)})`,
+      pdf: (x, p) => gpdf(x, p.k, p.th), cdf: (x, p) => gammaP(p.k, x / p.th),
+      sample: p => p.th * rgamma(p.k), mean: p => p.k * p.th, variance: p => p.k * p.th ** 2,
+      formula: 'f(x) = <b>x<sup>k−1</sup> e<sup>−x/θ</sup></b> / (Γ(k) θ<sup>k</sup>)',
+      notes: [['Shape k sets the form.', 'k ≤ 1 piles up at zero. Larger k gives a hump that grows more symmetric.'],
+              ['Scale θ stretches it.', 'Mean kθ, variance kθ². Doubling θ doubles the mean and stretches the curve horizontally.'],
+              ['Relatives.', 'With whole-number k it is the waiting time for k events of a Poisson process. k = 1 is the exponential, θ = 2 is chi-squared.']] },
+
+    { id: 'beta', name: 'Beta', kind: 'cont', view: [0, 1], yCap: 6,
+      params: [{ k: 'a', sym: 'α', label: 'Alpha', min: 0.2, max: 10, step: 0.05, def: 2 },
+               { k: 'b', sym: 'β', label: 'Beta', min: 0.2, max: 10, step: 0.05, def: 5 }],
+      label: p => `Beta(${fp(p.a)}, ${fp(p.b)})`,
+      pdf: (x, p) => {
+        if (x < 0 || x > 1) return 0;
+        if (x === 0) return p.a < 1 ? Infinity : p.a === 1 ? Math.exp(-lbeta(p.a, p.b)) : 0;
+        if (x === 1) return p.b < 1 ? Infinity : p.b === 1 ? Math.exp(-lbeta(p.a, p.b)) : 0;
+        return Math.exp((p.a - 1) * Math.log(x) + (p.b - 1) * Math.log(1 - x) - lbeta(p.a, p.b));
+      },
+      cdf: (x, p) => betaI(x, p.a, p.b),
+      sample: p => { const g = rgamma(p.a); return g / (g + rgamma(p.b)); },
+      mean: p => p.a / (p.a + p.b), variance: p => p.a * p.b / ((p.a + p.b) ** 2 * (p.a + p.b + 1)),
+      formula: 'f(x) = <b>x<sup>α−1</sup>(1−x)<sup>β−1</sup></b> / B(α, β)',
+      notes: [['Lives between 0 and 1.', 'That makes it a natural model for an unknown probability or proportion.'],
+              ['α and β work like counts.', 'Think of them as successes and failures. Larger values make a narrower peak near α/(α + β).'],
+              ['Special shapes.', 'α = β = 1 is uniform. Values below 1 push the mass to the edges and give a U shape.']] },
+
+    { id: 'lognormal', name: 'Log-normal', kind: 'cont', view: [0, 15], yCap: 12,
+      params: [{ k: 'mu', sym: 'μ', label: 'Log-scale mean', min: -1, max: 2, step: 0.05, def: 0 },
+               { k: 'sd', sym: 'σ', label: 'Log-scale std. dev.', min: 0.1, max: 1.5, step: 0.01, def: 0.5 }],
+      label: p => `LogN(${fp(p.mu)}, ${fp(p.sd)}²)`,
+      pdf: (x, p) => x <= 0 ? 0 : Math.exp(-0.5 * ((Math.log(x) - p.mu) / p.sd) ** 2) / (x * p.sd * SQ2PI),
+      cdf: (x, p) => x <= 0 ? 0 : ncdf(Math.log(x), p.mu, p.sd),
+      sample: p => Math.exp(p.mu + p.sd * randn()),
+      mean: p => Math.exp(p.mu + p.sd ** 2 / 2), variance: p => (Math.exp(p.sd ** 2) - 1) * Math.exp(2 * p.mu + p.sd ** 2),
+      formula: 'f(x) = <b>1 / (xσ√2π)</b> · e<sup>−(ln x − μ)² / 2σ²</sup>',
+      notes: [['Parameters live on the log scale.', 'If X is log-normal, ln X is normal with mean μ and σ. The median of X is e<sup>μ</sup>.'],
+              ['σ stretches the right tail.', 'Raising σ pulls the mean e<sup>μ + σ²/2</sup> further above the median, and the curve becomes strongly skewed.'],
+              ['Where it is used.', 'Quantities that come from many multiplied factors: incomes, city sizes, reaction times, stock prices.']] },
+
+    { id: 'chi-squared', name: 'Chi-squared', kind: 'cont', view: [0, 50], yCap: 1.2,
+      params: [{ k: 'k', sym: 'k', label: 'Degrees of freedom', min: 1, max: 30, step: 1, def: 4 }],
+      label: p => `χ²(${fp(p.k)})`,
+      pdf: (x, p) => gpdf(x, p.k / 2, 2), cdf: (x, p) => gammaP(p.k / 2, x / 2),
+      sample: p => 2 * rgamma(p.k / 2), mean: p => p.k, variance: p => 2 * p.k,
+      formula: 'f(x) = <b>x<sup>k/2−1</sup> e<sup>−x/2</sup></b> / (2<sup>k/2</sup> Γ(k/2))',
+      notes: [['A sum of squares.', 'Square k independent standard normal values and add them up. k is the degrees of freedom.'],
+              ['Mean k, variance 2k.', 'As k grows the curve moves right, spreads out and approaches a normal shape. Compare it with the normal overlay.'],
+              ['Where it is used.', 'Tests about variances and goodness-of-fit tests, such as the χ² test for contingency tables.']] },
+
+    { id: 'binomial', name: 'Binomial', kind: 'disc', view: [0, 60], lo: () => 0,
+      params: [{ k: 'n', sym: 'n', label: 'Number of trials', min: 1, max: 60, step: 1, def: 20 },
+               { k: 'p', sym: 'p', label: 'Success probability', min: 0, max: 1, step: 0.01, def: 0.3 }],
+      label: p => `Bin(${fp(p.n)}, ${fp(p.p)})`,
+      pmf: (k, p) => {
+        if (k < 0 || k > p.n) return 0;
+        if (p.p === 0) return k === 0 ? 1 : 0; if (p.p === 1) return k === p.n ? 1 : 0;
+        return Math.exp(lgamma(p.n + 1) - lgamma(k + 1) - lgamma(p.n - k + 1) + k * Math.log(p.p) + (p.n - k) * Math.log(1 - p.p));
+      },
+      sample: p => { let s = 0; for (let i = 0; i < p.n; i++) if (Math.random() < p.p) s++; return s; },
+      mean: p => p.n * p.p, variance: p => p.n * p.p * (1 - p.p),
+      formula: 'P(X = k) = <b>C(n, k)</b> p<sup>k</sup> (1 − p)<sup>n−k</sup>',
+      notes: [['Counting successes.', 'X is the number of successes in n independent yes/no trials, each succeeding with probability p.'],
+              ['Mean np, variance np(1 − p).', 'The spread is largest at p = 0.5 and shrinks to zero as p approaches 0 or 1.'],
+              ['Normal approximation.', 'For large n and p away from 0 and 1, the overlay N(np, np(1 − p)) matches the bars closely. Try n = 60, p = 0.5, then p = 0.03.']] },
+
+    { id: 'poisson', name: 'Poisson', kind: 'disc', view: [0, 45], lo: () => 0,
+      params: [{ k: 'lam', sym: 'λ', label: 'Average count', min: 0.2, max: 30, step: 0.1, def: 4 }],
+      label: p => `Pois(${fp(p.lam)})`,
+      pmf: (k, p) => k < 0 ? 0 : Math.exp(k * Math.log(p.lam) - p.lam - lgamma(k + 1)),
+      sample: p => { const L = Math.exp(-p.lam); let k = 0, q = 1; do { k++; q *= Math.random(); } while (q > L); return k - 1; },
+      mean: p => p.lam, variance: p => p.lam,
+      formula: 'P(X = k) = <b>λ<sup>k</sup> e<sup>−λ</sup></b> / k!',
+      notes: [['Counting rare events.', 'Number of events in a fixed window when they occur independently at an average rate λ: emails per hour, typos per page.'],
+              ['Mean equals variance.', 'Both are λ, so the spread grows with the average count.'],
+              ['Shape.', 'Small λ is strongly skewed to the right. Large λ looks normal; switch on the overlay to see it.']] },
+
+    { id: 'geometric', name: 'Geometric', kind: 'disc', view: [0, 30], lo: () => 1,
+      params: [{ k: 'p', sym: 'p', label: 'Success probability', min: 0.05, max: 1, step: 0.01, def: 0.3 }],
+      label: p => `Geom(${fp(p.p)})`,
+      pmf: (k, p) => k < 1 ? 0 : Math.pow(1 - p.p, k - 1) * p.p,
+      sample: p => p.p >= 1 ? 1 : Math.floor(Math.log(U()) / Math.log(1 - p.p)) + 1,
+      mean: p => 1 / p.p, variance: p => (1 - p.p) / p.p ** 2,
+      formula: 'P(X = k) = <b>(1 − p)<sup>k−1</sup> p</b>, k = 1, 2, …',
+      notes: [['Waiting for the first success.', 'X is the number of trials up to and including the first success.'],
+              ['Mean 1/p.', 'With p = 0.2 you need 5 trials on average, but long runs of bad luck are common: the tail is long.'],
+              ['Memoryless.', 'It is the discrete counterpart of the exponential. Past failures do not change the odds of the next trial.']] },
+  ];
+  const byId = Object.fromEntries(D.map(d => [d.id, d]));
+  D.forEach(d => { if (d.kind === 'disc') d.cdf = (x, p) => { let s = 0; for (let k = d.lo(p); k <= Math.floor(x); k++) s += d.pmf(k, p); return Math.min(1, s); }; });
+  const defaults = d => Object.fromEntries(d.params.map(q => [q.k, q.def]));
+
+  // ---------- state ----------
+  const memory = {};
+  const st = { d: D[0], p: defaults(D[0]), x1: -1, x2: 1, samples: [], hist: null, yHold: 0 };
+  const sdOf = () => Math.sqrt(st.d.variance(st.p));
+  const fmt = (v, dg = 3) => !isFinite(v) ? (isNaN(v) ? 'undefined' : v > 0 ? '∞' : '−∞') : (Math.abs(v) < 1e-12 ? 0 : v).toFixed(dg).replace('-', '−');
+
+  // picker
+  for (const d of D) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = d.name; b.dataset.id = d.id;
+    b.addEventListener('click', () => { if (location.hash !== '#' + d.id) location.hash = d.id; else selectDist(d.id); });
+    $(d.kind === 'cont' ? 'pgCont' : 'pgDisc').appendChild(b);
+  }
+
+  function defaultInterval() {
+    const d = st.d, m = d.mean(st.p), s = sdOf();
+    if (isFinite(m) && isFinite(s)) bandInto(1);
+    else { st.x1 = d.kind === 'disc' ? 0 : -1; st.x2 = d.kind === 'disc' ? 2 : 1; clampInterval(); }
+  }
+  function clampInterval() {
+    const [X0, X1] = st.d.view;
+    st.x1 = Math.min(X1, Math.max(X0, st.x1)); st.x2 = Math.min(X1, Math.max(X0, st.x2));
+    if (st.d.kind === 'disc') { st.x1 = Math.round(st.x1); st.x2 = Math.round(st.x2); }
+    if (st.x1 > st.x2) st.x2 = st.x1;
+  }
+  function bandInto(n) {
+    const m = st.d.mean(st.p), s = sdOf();
+    if (!isFinite(m) || !isFinite(s)) return;
+    if (st.d.kind === 'disc') { st.x1 = Math.ceil(m - n * s - 1e-9); st.x2 = Math.floor(m + n * s + 1e-9); }
+    else { st.x1 = m - n * s; st.x2 = m + n * s; }
+    clampInterval();
+  }
+
+  function selectDist(id) {
+    const d = byId[id] || D[0];
+    memory[st.d.id] = { p: { ...st.p }, x1: st.x1, x2: st.x2 };
+    st.d = d; st.samples = []; st.hist = null; st.yHold = 0;
+    const mem = memory[d.id];
+    if (mem) { st.p = { ...mem.p }; st.x1 = mem.x1; st.x2 = mem.x2; } else { st.p = defaults(d); defaultInterval(); }
+    document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.id === d.id)));
+    $('h1').textContent = d.name + ' distribution';
+    $('formula').innerHTML = d.formula;
+    $('notes').innerHTML = d.notes.map(([a, b]) => `<p><strong>${a}</strong> ${b}</p>`).join('');
+    $('refLbl').textContent = `Reference: ${d.label(defaults(d))} (default parameters)`;
+    $('approxRow').hidden = !!d.noApprox;
+    $('approxLbl').textContent = d.approxLabel || 'Normal with the same mean and σ';
+    $('rPk').innerHTML = d.kind === 'disc' ? 'P(x₁ ≤ X ≤ x₂)' : 'P(x₁ &lt; X &lt; x₂)';
+    buildParams();
+    const [X0, X1] = d.view, step = d.kind === 'disc' ? 1 : +((X1 - X0) / 400).toPrecision(2);
+    for (const k of ['x1', 'x2']) { for (const el of [$(k), $(k + 'N')]) { el.min = X0; el.max = X1; el.step = step; } }
+    syncInputs(); draw();
+  }
+
+  function buildParams() {
+    const box = $('params'); box.innerHTML = '';
+    for (const q of st.d.params) {
+      const id = `p-${st.d.id}-${q.k}`;
+      const wrap = document.createElement('div'); wrap.className = 'ctl';
+      wrap.innerHTML = `<div class="ctl-head"><label for="${id}">${q.label} <i>${q.sym}</i></label>
+        <input class="num" id="${id}-n" type="number" min="${q.min}" max="${q.max}" step="${q.step}" aria-label="${q.label} value"></div>
+        <input id="${id}" type="range" min="${q.min}" max="${q.max}" step="${q.step}">`;
+      box.appendChild(wrap);
+      $(id).addEventListener('input', e => setParam(q, +e.target.value));
+      $(id + '-n').addEventListener('change', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) setParam(q, v); else syncInputs(); });
+    }
+  }
+  function setParam(q, v) {
+    v = Math.min(q.max, Math.max(q.min, v));
+    if (q.step >= 1) v = Math.round(v);
+    st.p[q.k] = v; if (st.d.constrain) st.d.constrain(st.p, q.k);
+    st.samples = []; st.hist = null;
+    syncInputs(); draw();
+  }
+  function syncInputs() {
+    for (const q of st.d.params) {
+      const id = `p-${st.d.id}-${q.k}`, dg = q.step >= 1 ? 0 : 2;
+      $(id).value = st.p[q.k]; if (document.activeElement !== $(id + '-n')) $(id + '-n').value = (+st.p[q.k]).toFixed(dg);
+    }
+    const dg = st.d.kind === 'disc' ? 0 : 2;
+    for (const k of ['x1', 'x2']) { $(k).value = st[k]; if (document.activeElement !== $(k + 'N')) $(k + 'N').value = (+st[k]).toFixed(dg); }
+    const ok = isFinite(sdOf()) && isFinite(st.d.mean(st.p));
+    ['b1', 'b2', 'b3'].forEach(b => $(b).disabled = !ok);
+  }
+  for (const k of ['x1', 'x2']) {
+    const apply = v => { st[k] = v; if (st.x1 > st.x2) { if (k === 'x1') st.x2 = st.x1; else st.x1 = st.x2; } clampInterval(); syncInputs(); draw(); };
+    $(k).addEventListener('input', e => apply(+e.target.value));
+    $(k + 'N').addEventListener('change', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) apply(v); else syncInputs(); });
+  }
+  $('b1').onclick = () => { bandInto(1); syncInputs(); draw(); };
+  $('b2').onclick = () => { bandInto(2); syncInputs(); draw(); };
+  $('b3').onclick = () => { bandInto(3); syncInputs(); draw(); };
+  ['showRef', 'showApprox', 'showBands', 'showCdf'].forEach(id => $(id).addEventListener('change', draw));
+  $('holdY').addEventListener('change', () => { st.yHold = 0; draw(); });
+  function sample(n) { const d = st.d; for (let i = 0; i < n; i++) st.samples.push(d.sample(st.p)); st.hist = null; draw(); }
+  $('s100').onclick = () => sample(100); $('s1000').onclick = () => sample(1000); $('s10000').onclick = () => sample(10000);
+  $('sClear').onclick = () => { st.samples = []; st.hist = null; draw(); };
+  $('reset').onclick = () => { st.p = defaults(st.d); st.samples = []; st.hist = null; st.yHold = 0; defaultInterval(); syncInputs(); draw(); };
+
+  // ---------- histogram ----------
+  function histogram() {
+    if (st.hist || !st.samples.length) return st.hist;
+    const d = st.d, [X0, X1] = d.view, n = st.samples.length, bins = new Map();
+    let bw = 1;
+    if (d.kind === 'cont') {
+      const s = st.samples.slice().sort((a, b) => a - b);
+      const iqr = s[Math.floor(n * 0.75)] - s[Math.floor(n * 0.25)];
+      bw = Math.min((X1 - X0) / 12, Math.max((X1 - X0) / 220, 2 * iqr * n ** (-1 / 3)));
+      for (const v of st.samples) { const k = Math.floor((v - X0) / bw); bins.set(k, (bins.get(k) || 0) + 1); }
+    } else for (const v of st.samples) bins.set(v, (bins.get(v) || 0) + 1);
+    let max = 0; for (const c of bins.values()) max = Math.max(max, c / (n * bw));
+    return (st.hist = { bins, bw, n, max });
+  }
+
+  // ---------- drawing ----------
+  let W = 0, H = 0, yMax = 1;
+  const pad = { l: 44, r: 14, t: 18, b: 30 };
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const X = () => st.d.view;
+  const sx = x => pad.l + (x - X()[0]) / (X()[1] - X()[0]) * (W - pad.l - pad.r);
+  const sy = y => H - pad.b - y / yMax * (H - pad.t - pad.b);
+  const syR = F => H - pad.b - F * (H - pad.t - pad.b);
+  const ix = px => X()[0] + (px - pad.l) / (W - pad.l - pad.r) * (X()[1] - X()[0]);
+  const cap = v => (!isFinite(v) ? yMax * 3 : Math.min(v, yMax * 3));
+
+  function resize() {
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+  }
+  function niceStep(range, target) {
+    const raw = range / target, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+    return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
+  }
+  const decs = s => s >= 1 ? 0 : s >= 0.1 ? 1 : s >= 0.01 ? 2 : 3;
+  function curvePath(f, close) {
+    const [X0, X1] = X(), n = Math.max(300, Math.round(W * 1.5)); ctx.beginPath();
+    for (let i = 0; i <= n; i++) { const x = X0 + (X1 - X0) * i / n, px = sx(x), py = sy(cap(f(x))); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    if (close) { ctx.lineTo(sx(X1), sy(0)); ctx.lineTo(sx(X0), sy(0)); ctx.closePath(); }
+  }
+  function approxParams() {
+    const d = st.d; if (d.noApprox) return null;
+    if (d.approx) return d.approx(st.p);
+    const m = d.mean(st.p), s = sdOf(); return isFinite(m) && isFinite(s) && s > 0 ? [m, s] : null;
+  }
+
+  function neededY() {
+    const d = st.d, [X0, X1] = d.view, ref = defaults(d), ap = $('showApprox').checked ? approxParams() : null;
+    let m = 0;
+    if (d.kind === 'cont') {
+      for (let i = 1; i < 400; i++) {
+        const x = X0 + (X1 - X0) * i / 400;
+        const vals = [d.pdf(x, st.p)]; if ($('showRef').checked) vals.push(d.pdf(x, ref)); if (ap) vals.push(npdf(x, ap[0], ap[1]));
+        for (const v of vals) if (isFinite(v)) m = Math.max(m, v);
+      }
+      m = Math.min(m, d.yCap || Infinity);
+    } else {
+      for (let k = Math.ceil(X0); k <= X1; k++) { m = Math.max(m, d.pmf(k, st.p)); if ($('showRef').checked) m = Math.max(m, d.pmf(k, ref)); }
+      if (ap) m = Math.max(m, npdf(ap[0], ap[0], ap[1]));
+      m = Math.min(m, 1);
+    }
+    const h = histogram(); if (h) m = Math.max(m, h.max);
+    return m * 1.12 || 1;
+  }
+
+  function draw() {
+    if (!W) return;
+    const d = st.d, p = st.p, [X0, X1] = d.view, disc = d.kind === 'disc';
+    const need = neededY();
+    yMax = $('holdY').checked ? Math.max(st.yHold, need) : need; st.yHold = yMax;
+    const showCdf = $('showCdf').checked;
+    pad.l = W < 480 ? 38 : 46; pad.r = showCdf ? (W < 480 ? 34 : 42) : 14;
+    const c = { fg: css('--fg'), muted: css('--muted'), grid: css('--grid'), line: css('--line'), curve: css('--curve'), fill: css('--fill'),
+      area: css('--area'), edge: css('--area-edge'), ghost: css('--ghost'), approx: css('--approx'), hist: css('--hist') };
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+
+    // grid + axes
+    const ys = niceStep(yMax, 5);
+    ctx.lineWidth = 1; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+    for (let i = 0; i * ys <= yMax + 1e-12; i++) {
+      const y = i * ys, py = Math.round(sy(y)) + .5;
+      ctx.strokeStyle = c.grid; ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
+      ctx.fillStyle = c.muted; ctx.fillText(y.toFixed(decs(ys)), pad.l - 6, sy(y));
+    }
+    let xs = niceStep(X1 - X0, W < 480 ? 5 : 10); if (disc) xs = Math.max(1, xs);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let i = Math.ceil(X0 / xs - 1e-9); i * xs <= X1 + 1e-9; i++) {
+      const x = i * xs, px = Math.round(sx(x)) + .5;
+      ctx.strokeStyle = c.grid; ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, H - pad.b); ctx.stroke();
+      ctx.fillStyle = c.muted; ctx.fillText(x.toFixed(decs(xs)).replace('-', '−'), sx(x), H - pad.b + 6);
+    }
+    if (showCdf) {
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = c.edge;
+      for (const F of [0, 0.25, 0.5, 0.75, 1]) ctx.fillText(F === 0 ? '0' : F === 1 ? '1' : String(F).slice(1), W - pad.r + 6, syR(F));
+    }
+    ctx.strokeStyle = c.line; ctx.beginPath(); ctx.moveTo(pad.l, sy(0) + .5); ctx.lineTo(W - pad.r, sy(0) + .5); ctx.stroke();
+
+    ctx.save(); ctx.beginPath(); ctx.rect(pad.l, pad.t - 4, W - pad.l - pad.r, H - pad.t - pad.b + 4); ctx.clip();
+    const unit = (W - pad.l - pad.r) / (X1 - X0), h = histogram(), ref = defaults(d);
+    const ap = $('showApprox').checked ? approxParams() : null;
+
+    if (!disc) {
+      if (h) { ctx.fillStyle = c.hist; for (const [k, n] of h.bins) { const x = X0 + k * h.bw, v = n / (h.n * h.bw); ctx.fillRect(sx(x) + .5, sy(v), Math.max(1, sx(x + h.bw) - sx(x) - 1), sy(0) - sy(v)); } }
+      curvePath(x => d.pdf(x, p), true); ctx.fillStyle = c.fill; ctx.fill();
+      const a = st.x1, b = st.x2;
+      if (b > a) {
+        ctx.beginPath(); ctx.moveTo(sx(a), sy(0));
+        for (let i = 0; i <= 300; i++) { const x = a + (b - a) * i / 300; ctx.lineTo(sx(x), sy(cap(d.pdf(x, p)))); }
+        ctx.lineTo(sx(b), sy(0)); ctx.closePath(); ctx.fillStyle = c.area; ctx.fill();
+        ctx.strokeStyle = c.edge; ctx.lineWidth = 1.5;
+        for (const x of [a, b]) { ctx.beginPath(); ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x), sy(cap(d.pdf(x, p)))); ctx.stroke(); }
+      }
+      if ($('showRef').checked) { ctx.setLineDash([5, 4]); ctx.strokeStyle = c.ghost; ctx.lineWidth = 1.5; curvePath(x => d.pdf(x, ref)); ctx.stroke(); ctx.setLineDash([]); }
+    } else {
+      const kMin = Math.ceil(X0), kMax = Math.floor(X1);
+      if (h) { const hw = Math.min(unit * 0.92, 44); ctx.fillStyle = c.hist; for (const [k, n] of h.bins) { if (k < X0 || k > X1) continue; const v = n / h.n; ctx.fillRect(sx(k) - hw / 2, sy(v), hw, sy(0) - sy(v)); } }
+      const bw = Math.max(2, Math.min(unit * 0.56, 26));
+      for (let k = kMin; k <= kMax; k++) {
+        const v = d.pmf(k, p); if (v <= 0) continue;
+        ctx.fillStyle = k >= st.x1 && k <= st.x2 ? c.edge : c.curve;
+        ctx.fillRect(sx(k) - bw / 2, sy(v), bw, Math.max(0.5, sy(0) - sy(v)));
+      }
+      if ($('showRef').checked) {
+        ctx.strokeStyle = c.ghost; ctx.lineWidth = 1.5;
+        for (let k = kMin; k <= kMax; k++) { const v = d.pmf(k, ref); if (v < 1e-4) continue; ctx.beginPath(); ctx.arc(sx(k), sy(v), Math.min(4, Math.max(2, unit * 0.2)), 0, Math.PI * 2); ctx.stroke(); }
+      }
+    }
+    if (ap) { ctx.strokeStyle = c.approx; ctx.lineWidth = 1.8; ctx.setLineDash([7, 4]); curvePath(x => npdf(x, ap[0], ap[1])); ctx.stroke(); ctx.setLineDash([]); }
+
+    // markers
+    const m = d.mean(p), s = sdOf();
+    if ($('showBands').checked && isFinite(m) && isFinite(s)) {
+      ctx.strokeStyle = c.muted; ctx.fillStyle = c.muted; ctx.lineWidth = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+      for (let k = -3; k <= 3; k++) {
+        const x = m + k * s; if (x < X0 || x > X1) continue;
+        let top = disc ? pad.t + 16 : sy(Math.min(yMax * 0.94, cap(d.pdf(x, p))));
+        top = Math.max(pad.t + 16, top);
+        ctx.setLineDash(k === 0 ? [] : [2, 3]); ctx.globalAlpha = k === 0 ? .9 : .6;
+        ctx.beginPath(); ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x), top); ctx.stroke(); ctx.globalAlpha = 1;
+        if (k === 0 || s * unit > 26) ctx.fillText(k === 0 ? 'mean' : (k > 0 ? '+' : '−') + Math.abs(k) + 'σ', sx(x), top - 3);
+      }
+      ctx.setLineDash([]);
+    }
+
+    // CDF on right axis
+    if (showCdf) {
+      ctx.strokeStyle = c.edge; ctx.lineWidth = 1.6; ctx.globalAlpha = .9; ctx.beginPath();
+      if (!disc) { const n = Math.max(300, Math.round(W)); for (let i = 0; i <= n; i++) { const x = X0 + (X1 - X0) * i / n; i ? ctx.lineTo(sx(x), syR(d.cdf(x, p))) : ctx.moveTo(sx(x), syR(d.cdf(x, p))); } }
+      else { let F = 0; ctx.moveTo(sx(X0), syR(0)); const lo = d.lo(p); for (let k = Math.max(lo, Math.ceil(X0)); k <= X1; k++) { ctx.lineTo(sx(k), syR(F)); F += d.pmf(k, p); ctx.lineTo(sx(k), syR(Math.min(1, F))); } ctx.lineTo(sx(X1), syR(Math.min(1, F))); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+
+    if (!disc) { ctx.strokeStyle = c.curve; ctx.lineWidth = 2.5; curvePath(x => d.pdf(x, p)); ctx.stroke(); }
+    ctx.restore();
+
+    // y-axis title
+    ctx.save(); ctx.fillStyle = c.muted; ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(disc ? 'P(X = k)' : 'density f(x)', pad.l + 6, 2);
+    if (showCdf) { ctx.textAlign = 'right'; ctx.fillStyle = c.edge; ctx.fillText('F(x)', W - 4, 2); }
+    ctx.restore();
+
+    // legend
+    const L = [`<span style="color:${c.curve}"><i class="${disc ? 'bar' : ''}"></i><b style="color:var(--fg);font-weight:500">${d.label(p)}</b></span>`];
+    if ($('showRef').checked) L.push(`<span style="color:${c.ghost}"><i class="${disc ? 'dot' : 'dash'}"></i><span style="color:var(--fg)">${d.label(ref)}</span></span>`);
+    if (ap) L.push(`<span style="color:${c.approx}"><i class="dash"></i><span style="color:var(--fg)">N(${fp(ap[0])}, ${fp(ap[1])}²)</span></span>`);
+    else if ($('showApprox').checked && !d.noApprox) L.push(`<span style="color:var(--muted)">No normal overlay: σ is not finite</span>`);
+    if (h) L.push(`<span style="color:${c.hist}"><i class="bar"></i><span style="color:var(--fg)">${h.n.toLocaleString()} samples</span></span>`);
+    if (showCdf) L.push(`<span style="color:${c.edge}"><i></i><span style="color:var(--fg)">F(x)</span></span>`);
+    $('legend').innerHTML = L.join('');
+
+    // readouts
+    const P = disc ? Math.max(0, d.cdf(st.x2, p) - d.cdf(st.x1 - 1, p)) : Math.max(0, d.cdf(st.x2, p) - d.cdf(st.x1, p));
+    $('rP').textContent = (P * 100).toFixed(2) + '%';
+    $('rMean').textContent = fmt(m, 3); $('rVar').textContent = fmt(d.variance(p), 3); $('rSd').textContent = fmt(s, 3);
+    if (st.samples.length) {
+      const n = st.samples.length, sm = st.samples.reduce((a, v) => a + v, 0) / n;
+      const sv = st.samples.reduce((a, v) => a + (v - sm) ** 2, 0) / Math.max(1, n - 1);
+      $('rS').textContent = `${fmt(sm, 3)} · ${fmt(Math.sqrt(sv), 3)}`;
+      const inside = st.samples.filter(v => disc ? v >= st.x1 && v <= st.x2 : v > st.x1 && v < st.x2).length;
+      $('sInfo').textContent = `${n.toLocaleString()} samples. ${(inside / n * 100).toFixed(1)}% fell between x₁ and x₂ (theory: ${(P * 100).toFixed(1)}%). Changing a parameter clears them.`;
+    } else { $('rS').textContent = '–'; $('sInfo').textContent = 'Draw samples to see a histogram build up under the ' + (disc ? 'bars.' : 'curve.'); }
+  }
+
+  // ---------- hover ----------
+  function hover(e) {
+    const r = cv.getBoundingClientRect(), px = e.clientX - r.left, d = st.d, p = st.p;
+    if (px < pad.l || px > W - pad.r) { tip.hidden = true; draw(); return; }
+    const m = d.mean(p), s = sdOf();
+    let x = ix(px), lines;
+    if (d.kind === 'disc') {
+      x = Math.round(x);
+      lines = [`k = ${x}`, `P(X = k) = ${fmt(d.pmf(x, p), 4)}`, `P(X ≤ k) = ${(d.cdf(x, p) * 100).toFixed(2)}%`];
+    } else lines = [`x = ${fmt(x, 3)}`, `f(x) = ${fmt(d.pdf(x, p), 4)}`, `P(X ≤ x) = ${(d.cdf(x, p) * 100).toFixed(2)}%`];
+    if (isFinite(m) && isFinite(s) && s > 0) lines.push(`z = ${fmt((x - m) / s, 2)}`);
+    tip.innerHTML = lines.join('<br>'); tip.hidden = false;
+    const plotEl = cv.parentElement, offX = cv.offsetLeft, offY = cv.offsetTop, tw = tip.offsetWidth;
+    const left = px + 16 + tw > W ? px - tw - 12 : px + 16;
+    tip.style.left = (offX + left) + 'px'; tip.style.top = (offY + Math.min(H - 80, e.clientY - r.top + 4)) + 'px';
+    draw();
+    ctx.strokeStyle = css('--fg'); ctx.globalAlpha = .35; ctx.lineWidth = 1;
+    const hx = sx(x); ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, H - pad.b); ctx.stroke(); ctx.globalAlpha = 1;
+    if (d.kind === 'cont') { const v = d.pdf(x, p); if (isFinite(v) && v <= yMax) { ctx.fillStyle = css('--curve'); ctx.beginPath(); ctx.arc(hx, sy(v), 4, 0, Math.PI * 2); ctx.fill(); } }
+  }
+  cv.addEventListener('pointermove', hover);
+  cv.addEventListener('pointerleave', () => { tip.hidden = true; draw(); });
+
+  // ---------- boot ----------
+  const fromHash = () => selectDist((location.hash || '').slice(1) || 'normal');
+  window.addEventListener('hashchange', fromHash);
+  new ResizeObserver(resize).observe(cv);
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (e) {}
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  fromHash(); resize();
+})();
+</script>
